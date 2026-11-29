@@ -1,0 +1,35 @@
+# 备用：如 PingTrace.xcodeproj 打不开，可安装 XcodeGen 后执行 `xcodegen generate` 重新生成工程
+name: PingTrace
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "27.0"
+  developmentLanguage: zh-Hans
+targets:
+  PingTrace:
+    type: application
+    platform: iOS
+    sources:
+      - path: PingTrace
+        excludes:
+          - Info.plist
+    info:
+      path: PingTrace/Info.plist
+      properties:
+        CFBundleDisplayName: PingTrace
+        NSLocalNetworkUsageDescription: PingTrace 需要访问本地网络，以便对局域网内的设备与网关执行 Ping 和路由追踪。
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.example.PingTrace
+            CFBundleURLSchemes: [pingtrace]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.PingTrace
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
