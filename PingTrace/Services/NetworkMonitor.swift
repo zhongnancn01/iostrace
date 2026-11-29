@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import CFNetwork
 import Observation
 
 /// 网络状态监控：连接类型、IPv4 / IPv6 可用性
@@ -12,6 +13,8 @@ final class NetworkMonitor {
     private(set) var hasIPv6 = false
     private(set) var isExpensive = false
     private(set) var isConstrained = false
+    /// 是否检测到 VPN / 代理隧道（utun、ipsec、ppp 等）
+    private(set) var isVPNActive = false
 
     @ObservationIgnored private let monitor = NWPathMonitor()
 
@@ -30,6 +33,7 @@ final class NetworkMonitor {
         hasIPv6 = path.supportsIPv6
         isExpensive = path.isExpensive
         isConstrained = path.isConstrained
+        isVPNActive = Self.detectVPN()
         if path.usesInterfaceType(.wifi) {
             interfaceName = "Wi‑Fi"; symbol = "wifi"
         } else if path.usesInterfaceType(.cellular) {
@@ -41,6 +45,14 @@ final class NetworkMonitor {
         } else {
             interfaceName = "未连接"; symbol = "wifi.slash"
         }
+    }
+
+    /// 通过系统代理设置中的 __SCOPED__ 接口判断 VPN 是否开启
+    static func detectVPN() -> Bool {
+        guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any],
+              let scoped = settings["__SCOPED__"] as? [String: Any] else { return false }
+        let prefixes = ["tap", "tun", "utun", "ipsec", "ppp"]
+        return scoped.keys.contains { key in prefixes.contains { key.hasPrefix($0) } }
     }
 
     var stackDescription: String {

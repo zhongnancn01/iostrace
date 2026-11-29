@@ -30,6 +30,16 @@ struct TraceView: View {
                         ErrorBanner(message: message)
                     }
 
+                    if let warning = model.warning {
+                        ErrorBanner(message: warning)
+                    } else if network.isVPNActive {
+                        Label("检测到 VPN 已开启。VPN / 代理可能接管 ICMP 流量，导致每一跳显示相同 IP，建议关闭后再追踪。",
+                              systemImage: "lock.shield")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .glassCard(cornerRadius: 20, padding: 14, tint: .yellow)
+                    }
+
                     if model.phase == .idle {
                         EmptyStateView(systemImage: "point.3.connected.trianglepath.dotted",
                                        title: "ICMP Traceroute",

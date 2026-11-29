@@ -18,6 +18,8 @@ struct ICMPResponse: Sendable {
     /// 回包的 TTL（仅 IPv4 且内核返回了 IP 头时可用）
     let replyTTL: Int?
     let size: Int
+    /// 差错报文中引用的原始探测包目的地址（用于确认是我们发往目标的探测包）
+    var innerDestination: IPAddress? = nil
 }
 
 /// ICMP 报文构造与解析。
@@ -113,13 +115,15 @@ enum ICMPPacket {
                 guard bytes.count >= inner + 20 else { return nil }
                 let ihl = Int(bytes[inner] & 0x0F) * 4
                 let icmp = inner + ihl
-                guard bytes.count >= icmp + headerSize, bytes[icmp] == echoRequestV4 else { return nil }
+                guard ihl >= 20, bytes[inner + 9] == 1,
+                      bytes.count >= icmp + headerSize, bytes[icmp] == echoRequestV4 else { return nil }
                 return ICMPResponse(kind: type == timeExceededV4 ? .timeExceeded : .unreachable(code: code),
                                     identifier: be16(bytes, icmp + 4),
                                     sequence: be16(bytes, icmp + 6),
                                     token: be32(bytes, icmp + 8),
                                     from: from, replyTTL: replyTTL,
-                                    size: bytes.count - offset)
+                                    size: bytes.count - offset,
+                                    innerDestination: IPAddress(bytes: Array(bytes[(inner + 16)..<(inner + 20)])))
             default:
                 return nil
             }
@@ -144,7 +148,8 @@ enum ICMPPacket {
                                     sequence: be16(bytes, icmp + 6),
                                     token: be32(bytes, icmp + 8),
                                     from: from, replyTTL: nil,
-                                    size: bytes.count - offset)
+                                    size: bytes.count - offset,
+                                    innerDestination: IPAddress(bytes: Array(bytes[(inner + 24)..<(inner + 40)])))
             default:
                 return nil
             }

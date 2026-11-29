@@ -4,11 +4,14 @@ import Darwin
 enum ICMPError: LocalizedError {
     case socketCreate(Int32)
     case send(Int32)
+    case hopLimit(Int, Int32)
 
     var errorDescription: String? {
         switch self {
         case .socketCreate(let code):
             return "无法创建 ICMP 套接字：\(String(cString: strerror(code)))"
+        case .hopLimit(let ttl, let code):
+            return "无法把 TTL 设置为 \(ttl)：\(String(cString: strerror(code)))"
         case .send(let code):
             switch code {
             case EHOSTUNREACH: return "主机不可达（无路由）"
@@ -44,7 +47,7 @@ func monotonicSeconds() -> Double {
 /// 非特权 ICMP 套接字封装（SOCK_DGRAM），支持 IPv4 与 IPv6。
 final class ICMPSocket {
     let family: IPFamily
-    private let fd: Int32
+    let fd: Int32
 
     init(family: IPFamily) throws {
         self.family = family
@@ -69,15 +72,24 @@ final class ICMPSocket {
 
     deinit { close(fd) }
 
-    /// 设置 TTL（IPv4）或 Hop Limit（IPv6）
-    func setHopLimit(_ ttl: Int) {
+    /// 设置 TTL（IPv4）或 Hop Limit（IPv6），并读回校验确实生效
+    @discardableResult
+    func setHopLimit(_ ttl: Int) -> Bool {
+        (try? applyHopLimit(ttl)) != nil
+    }
+
+    func applyHopLimit(_ ttl: Int) throws {
         var value = Int32(max(1, min(255, ttl)))
         let size = socklen_t(MemoryLayout<Int32>.size)
-        switch family {
-        case .v4:
-            _ = setsockopt(fd, Int32(IPPROTO_IP), IP_TTL, &value, size)
-        case .v6:
-            _ = setsockopt(fd, Int32(IPPROTO_IPV6), IPV6_UNICAST_HOPS, &value, size)
+        let level = family == .v4 ? Int32(IPPROTO_IP) : Int32(IPPROTO_IPV6)
+        let option = family == .v4 ? IP_TTL : IPV6_UNICAST_HOPS
+        guard setsockopt(fd, level, option, &value, size) == 0 else {
+            throw ICMPError.hopLimit(ttl, errno)
+        }
+        var readBack: Int32 = 0
+        var length = size
+        if getsockopt(fd, level, option, &readBack, &length) == 0, readBack != value {
+            throw ICMPError.hopLimit(ttl, EINVAL)
         }
     }
 
@@ -97,10 +109,23 @@ final class ICMPSocket {
 
     /// 在超时时间内等待一个数据报
     func receive(timeout: TimeInterval) -> (bytes: [UInt8], from: IPAddress)? {
-        var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-        let ms = Int32(max(0, min(timeout, 60)) * 1000)
-        guard poll(&pfd, 1, ms) > 0 else { return nil }
+        ICMPSocket.receive(from: [self], timeout: timeout)
+    }
 
+    /// 同时等待多个套接字，返回最先到达的数据报
+    static func receive(from sockets: [ICMPSocket], timeout: TimeInterval) -> (bytes: [UInt8], from: IPAddress)? {
+        guard !sockets.isEmpty else { return nil }
+        var fds = sockets.map { pollfd(fd: $0.fd, events: Int16(POLLIN), revents: 0) }
+        let ms = Int32(max(0, min(timeout, 60)) * 1000)
+        guard poll(&fds, nfds_t(fds.count), ms) > 0 else { return nil }
+        for (index, item) in fds.enumerated() where (item.revents & Int16(POLLIN)) != 0 {
+            if let packet = sockets[index].readNow() { return packet }
+        }
+        return nil
+    }
+
+    /// 非阻塞读取一个数据报
+    func readNow() -> (bytes: [UInt8], from: IPAddress)? {
         let capacity = 65_535
         var buffer = [UInt8](repeating: 0, count: capacity)
         var storage = sockaddr_storage()
@@ -109,7 +134,7 @@ final class ICMPSocket {
         let received: Int = buffer.withUnsafeMutableBytes { buf in
             withUnsafeMutablePointer(to: &storage) { ptr in
                 ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                    recvfrom(socketFD, buf.baseAddress, capacity, 0, sa, &length)
+                    recvfrom(socketFD, buf.baseAddress, capacity, MSG_DONTWAIT, sa, &length)
                 }
             }
         }

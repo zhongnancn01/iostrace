@@ -19,6 +19,8 @@ final class TraceViewModel {
     private(set) var origin: IPInfo?
     private(set) var hops: [TraceHop] = []
     private(set) var reachedTTL: Int?
+    /// 追踪过程中的异常提示（例如疑似 VPN 接管导致每跳相同）
+    private(set) var warning: String?
     private(set) var startDate: Date?
     private(set) var endDate: Date?
     private(set) var maxHops = 30
@@ -69,6 +71,7 @@ final class TraceViewModel {
         targetGeo = nil
         hops = []
         reachedTTL = nil
+        warning = nil
         lookedUp = []
         startDate = Date()
         endDate = nil
@@ -144,6 +147,10 @@ final class TraceViewModel {
             }
         case .reached(let ttl):
             markReached(ttl)
+        case .stalled(let ttl, let responder):
+            hops.removeAll { $0.ttl > ttl }
+            warning = "连续 \(TracerouteEngine.stallThreshold) 跳都由 \(responder.string) 回应，TTL 没有逐跳生效，已自动停止。"
+                + "这通常是 VPN / 代理（如 Shadowrocket、Surge、Clash 的 TUN 模式）接管了 ICMP 流量，请关闭 VPN 后重试。"
         }
     }
 
