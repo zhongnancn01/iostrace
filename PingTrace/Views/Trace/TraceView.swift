@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct TraceView: View {
     @Environment(TraceViewModel.self) private var model
@@ -10,6 +11,7 @@ struct TraceView: View {
 
     @State private var selectedHopTTL: Int?
     @State private var showMap = false
+    @State private var showLog = false
 
     private var selectedHop: TraceHop? {
         selectedHopTTL.flatMap { ttl in model.hops.first { $0.ttl == ttl } }
@@ -66,6 +68,16 @@ struct TraceView: View {
             .background { TechBackground() }
             .navigationTitle("路由追踪")
             .toolbar {
+                if model.debugLog.count > 2 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            showLog = true
+                        } label: {
+                            Image(systemName: "ladybug")
+                        }
+                        .accessibilityLabel("诊断日志")
+                    }
+                }
                 if let snapshot = model.snapshot, !model.isRunning {
                     ToolbarItem(placement: .topBarTrailing) {
                         ShareMenu(text: ReportExporter.text(snapshot),
@@ -81,6 +93,9 @@ struct TraceView: View {
                                    onPing: { ip in selectedHopTTL = nil; router.ping(ip.string) },
                                    onTrace: { ip in selectedHopTTL = nil; model.host = ip.string; start() })
                 }
+            }
+            .sheet(isPresented: $showLog) {
+                DiagnosticLogSheet(lines: model.debugLog)
             }
             .fullScreenCover(isPresented: $showMap) {
                 TraceMapScreen(points: MapPoint.build(origin: model.origin, hops: model.hops,
@@ -101,5 +116,42 @@ struct TraceView: View {
 
     private func start() {
         model.start(settings: settings, network: network, context: context)
+    }
+}
+
+/// 诊断日志查看与分享
+struct DiagnosticLogSheet: View {
+    let lines: [String]
+    @Environment(\.dismiss) private var dismiss
+
+    private var text: String { lines.joined(separator: "\n") }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView([.vertical, .horizontal]) {
+                Text(text)
+                    .font(.system(size: 11, design: .monospaced))
+                    .textSelection(.enabled)
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle("诊断日志")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: text) { Image(systemName: "square.and.arrow.up") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        UIPasteboard.general.string = text
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                }
+            }
+        }
     }
 }

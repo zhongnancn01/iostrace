@@ -93,6 +93,16 @@ final class ICMPSocket {
         }
     }
 
+    /// 读回当前 TTL / Hop Limit（诊断用）
+    func currentHopLimit() -> Int? {
+        var value: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        let level = family == .v4 ? Int32(IPPROTO_IP) : Int32(IPPROTO_IPV6)
+        let option = family == .v4 ? IP_TTL : IPV6_UNICAST_HOPS
+        guard getsockopt(fd, level, option, &value, &length) == 0 else { return nil }
+        return Int(value)
+    }
+
     func send(_ packet: [UInt8], to address: IPAddress) throws {
         let (addr, length) = address.socketAddress()
         var storage = addr

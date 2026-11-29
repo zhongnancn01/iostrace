@@ -7,6 +7,8 @@ enum TraceEvent: Sendable {
     case reached(ttl: Int)
     /// 连续多跳都由同一节点回应 Time Exceeded，说明 TTL 未真正生效（常见于 VPN / 代理接管流量），已停止
     case stalled(ttl: Int, responder: IPAddress)
+    /// 诊断日志
+    case log(String)
 }
 
 /// ICMP Traceroute 引擎。
@@ -38,6 +40,15 @@ enum TracerouteEngine {
 
                     // 每跳的 Time Exceeded 来源（取首个应答），用于检测异常
                     var hopResponders: [Int: IPAddress] = [:]
+                    var logCount = 0
+                    let logLimit = 300
+                    let start = monotonicSeconds()
+                    func log(_ text: String) {
+                        guard logCount < logLimit else { return }
+                        logCount += 1
+                        continuation.yield(.log(String(format: "%7.3f ", monotonicSeconds() - start) + text))
+                    }
+                    log("目标 \(target.string) id=\(identifier) token=\(token) 并行=\(parallel) 每跳=\(probes)")
 
                     while ttl <= config.maxHops, reached == nil, !flag.isCancelled {
                         let upper = min(ttl + parallel - 1, config.maxHops)
@@ -48,6 +59,7 @@ enum TracerouteEngine {
                             let socket = try ICMPSocket(family: target.family)
                             try socket.applyHopLimit(hop)
                             sockets[hop] = socket
+                            log("创建套接字 fd=\(socket.fd) TTL=\(hop) 读回=\(socket.currentHopLimit().map(String.init) ?? "?")")
                         }
                         let allSockets = Array(sockets.values)
 
@@ -66,7 +78,9 @@ enum TracerouteEngine {
                                 do {
                                     try socket.send(packet, to: target)
                                     pending[sequence] = (hop, probeIndex, sentAt)
+                                    log("→ 发送 TTL=\(hop) seq=\(sequence)")
                                 } catch {
+                                    log("✗ 发送失败 TTL=\(hop): \(error.localizedDescription)")
                                     continuation.yield(.probe(ttl: hop, index: probeIndex, probe: .timedOut))
                                 }
                             }
@@ -79,18 +93,34 @@ enum TracerouteEngine {
                             let remaining = deadline - monotonicSeconds()
                             if remaining <= 0 { break }
                             guard let raw = ICMPSocket.receive(from: allSockets, timeout: min(remaining, 0.25)) else { continue }
-                            guard let response = ICMPPacket.parse(raw.bytes, family: target.family, from: raw.from),
-                                  response.identifier == identifier || response.token == token
-                            else { continue }
+                            let summary = ICMPPacket.describe(raw.bytes, family: target.family, socketSource: raw.from)
+                            guard let response = ICMPPacket.parse(raw.bytes, family: target.family, from: raw.from) else {
+                                log("← 忽略(无法解析/非本程序) " + summary)
+                                continue
+                            }
+                            guard response.identifier == identifier || response.token == token else {
+                                log("← 忽略(id/token 不匹配) " + summary)
+                                continue
+                            }
 
                             // 差错报文必须引用发往目标的探测包；回显应答必须来自目标本身
                             switch response.kind {
                             case .echoReply:
-                                guard response.from == target else { continue }
+                                guard response.from == target else {
+                                    log("← 忽略(回显来源不是目标) " + summary)
+                                    continue
+                                }
                             case .timeExceeded, .unreachable:
-                                if let inner = response.innerDestination, inner != target { continue }
+                                if let inner = response.innerDestination, inner != target {
+                                    log("← 忽略(内层目的地址不是目标) " + summary)
+                                    continue
+                                }
                             }
-                            guard let info = pending.removeValue(forKey: response.sequence) else { continue }
+                            guard let info = pending.removeValue(forKey: response.sequence) else {
+                                log("← 忽略(重复或已超时 seq=\(response.sequence)) " + summary)
+                                continue
+                            }
+                            log("← 匹配 TTL=\(info.ttl) 来源=\(response.from.string) " + summary)
 
                             let rtt = (monotonicSeconds() - info.sentAt) * 1000
                             let kind: ProbeKind
@@ -125,6 +155,7 @@ enum TracerouteEngine {
 
                         // 检测“每一跳都是同一个节点”的异常情况
                         if let stall = detectStall(hopResponders, upTo: upper) {
+                            log("连续多跳来源相同（\(stall.ip.string)），停止")
                             continuation.yield(.stalled(ttl: stall.ttl, responder: stall.ip))
                             break
                         }

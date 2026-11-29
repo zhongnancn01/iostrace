@@ -21,6 +21,8 @@ final class TraceViewModel {
     private(set) var reachedTTL: Int?
     /// 追踪过程中的异常提示（例如疑似 VPN 接管导致每跳相同）
     private(set) var warning: String?
+    /// 诊断日志（原始回包摘要）
+    private(set) var debugLog: [String] = []
     private(set) var startDate: Date?
     private(set) var endDate: Date?
     private(set) var maxHops = 30
@@ -72,6 +74,8 @@ final class TraceViewModel {
         hops = []
         reachedTTL = nil
         warning = nil
+        debugLog = ["PingTrace 诊断日志 \(Date().formatted(date: .numeric, time: .standard))",
+                    "输入: \(input)  网络: \(network.interfaceName) \(network.stackDescription)  VPN: \(network.isVPNActive ? "是" : "否")"]
         lookedUp = []
         startDate = Date()
         endDate = nil
@@ -101,6 +105,7 @@ final class TraceViewModel {
                 target = ip
                 dns = info
                 phase = .running
+                debugLog.append("解析结果: \(ip.string) (\(ip.family.displayName))" + (info.map { " DNS=\($0.server) 全部=\($0.addresses.map(\.string).joined(separator: ","))" } ?? ""))
                 if geoEnabled {
                     Task {
                         let g = await IPInfoService.shared.lookup(ip, token: token)
@@ -147,10 +152,12 @@ final class TraceViewModel {
             }
         case .reached(let ttl):
             markReached(ttl)
+        case .log(let line):
+            debugLog.append(line)
         case .stalled(let ttl, let responder):
             hops.removeAll { $0.ttl > ttl }
-            warning = "连续 \(TracerouteEngine.stallThreshold) 跳都由 \(responder.string) 回应，TTL 没有逐跳生效，已自动停止。"
-                + "这通常是 VPN / 代理（如 Shadowrocket、Surge、Clash 的 TUN 模式）接管了 ICMP 流量，请关闭 VPN 后重试。"
+            warning = "连续 \(TracerouteEngine.stallThreshold) 跳都由 \(responder.string) 回应，结果异常，已自动停止。"
+                + "请点右上角的诊断按钮（瓢虫图标），复制日志后发给开发者。"
         }
     }
 

@@ -89,12 +89,15 @@ enum ICMPPacket {
 
     // MARK: - 解析
 
-    static func parse(_ bytes: [UInt8], family: IPFamily, from: IPAddress) -> ICMPResponse? {
+    static func parse(_ bytes: [UInt8], family: IPFamily, from socketSource: IPAddress) -> ICMPResponse? {
         var offset = 0
         var replyTTL: Int?
+        var from = socketSource
         if family == .v4, bytes.count >= 20, (bytes[0] >> 4) == 4 {
             offset = Int(bytes[0] & 0x0F) * 4
             replyTTL = Int(bytes[8])
+            // 以 IP 头中的源地址为准：真正发出该 ICMP 报文的节点
+            if let headerSource = IPAddress(bytes: Array(bytes[12..<16])) { from = headerSource }
         }
         guard bytes.count >= offset + headerSize else { return nil }
         let type = bytes[offset]
@@ -154,6 +157,44 @@ enum ICMPPacket {
                 return nil
             }
         }
+    }
+
+    /// 诊断用：把收到的原始数据报概括成一行文字
+    static func describe(_ bytes: [UInt8], family: IPFamily, socketSource: IPAddress) -> String {
+        var offset = 0
+        var head = "len=\(bytes.count) sock=\(socketSource.string)"
+        if family == .v4, bytes.count >= 20, (bytes[0] >> 4) == 4 {
+            offset = Int(bytes[0] & 0x0F) * 4
+            let src = IPAddress(bytes: Array(bytes[12..<16]))?.string ?? "?"
+            let dst = IPAddress(bytes: Array(bytes[16..<20]))?.string ?? "?"
+            head += " ip[src=\(src) dst=\(dst) ttl=\(bytes[8])]"
+        } else {
+            head += " (无IP头)"
+        }
+        guard bytes.count >= offset + 8 else { return head + " 过短" }
+        head += " type=\(bytes[offset]) code=\(bytes[offset + 1])"
+        let type = bytes[offset]
+        let isError = family == .v4 ? (type == 3 || type == 11) : (type == 1 || type == 3)
+        if isError {
+            let inner = offset + 8
+            if family == .v4, bytes.count >= inner + 20 {
+                let ihl = Int(bytes[inner] & 0x0F) * 4
+                let dst = IPAddress(bytes: Array(bytes[(inner + 16)..<(inner + 20)]))?.string ?? "?"
+                let icmp = inner + ihl
+                head += " inner[dst=\(dst) proto=\(bytes[inner + 9]) ttl=\(bytes[inner + 8])"
+                if bytes.count >= icmp + 8 {
+                    head += " t=\(bytes[icmp]) id=\(be16(bytes, icmp + 4)) seq=\(be16(bytes, icmp + 6))"
+                }
+                head += "]"
+            } else if family == .v6, bytes.count >= inner + 48 {
+                let dst = IPAddress(bytes: Array(bytes[(inner + 24)..<(inner + 40)]))?.string ?? "?"
+                let icmp = inner + 40
+                head += " inner[dst=\(dst) nh=\(bytes[inner + 6]) t=\(bytes[icmp]) id=\(be16(bytes, icmp + 4)) seq=\(be16(bytes, icmp + 6))]"
+            }
+        } else {
+            head += " id=\(be16(bytes, offset + 4)) seq=\(be16(bytes, offset + 6))"
+        }
+        return head
     }
 
     // MARK: - 字节工具
