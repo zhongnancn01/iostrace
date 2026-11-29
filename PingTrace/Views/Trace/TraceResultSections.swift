@@ -11,6 +11,7 @@ struct TraceResultSections: View {
     let origin: IPInfo?
     let hops: [TraceHop]
     let reached: Bool
+    var method: TraceMethod = .icmp
     var isRunning = false
     var progress: Double = 1
     var duration: TimeInterval?
@@ -41,10 +42,13 @@ struct TraceResultSections: View {
                          systemImage: reached ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                 }
             }
-            Text(target)
-                .font(.system(.title2, design: .rounded).weight(.bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+            HStack(spacing: 8) {
+                Text(target)
+                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Pill(text: method.title, color: method == .udp ? .orange : .cyan)
+            }
             if let address { AddressSummary(address: address, geo: targetGeo) }
             if let dns { DNSInfoView(dns: dns, selected: address) }
 

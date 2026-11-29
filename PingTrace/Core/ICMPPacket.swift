@@ -197,6 +197,56 @@ enum ICMPPacket {
         return head
     }
 
+    // MARK: - 通用差错报文解析（UDP Traceroute 使用）
+
+    /// ICMP 差错报文（Time Exceeded / Destination Unreachable）中引用的原始数据包信息
+    struct ErrorQuote: Sendable {
+        let kind: ICMPResponseKind
+        let code: UInt8
+        let from: IPAddress
+        let innerDestination: IPAddress?
+        let innerProtocol: UInt8
+        /// 原始包 IP 头之后的数据（例如 UDP 头）
+        let innerPayload: [UInt8]
+    }
+
+    static func parseError(_ bytes: [UInt8], family: IPFamily, from socketSource: IPAddress) -> ErrorQuote? {
+        var offset = 0
+        var from = socketSource
+        if family == .v4, bytes.count >= 20, (bytes[0] >> 4) == 4 {
+            offset = Int(bytes[0] & 0x0F) * 4
+            if let headerSource = IPAddress(bytes: Array(bytes[12..<16])) { from = headerSource }
+        }
+        guard bytes.count >= offset + headerSize else { return nil }
+        let type = bytes[offset]
+        let code = bytes[offset + 1]
+        let inner = offset + headerSize
+
+        switch family {
+        case .v4:
+            guard type == timeExceededV4 || type == unreachableV4, bytes.count >= inner + 20 else { return nil }
+            let ihl = Int(bytes[inner] & 0x0F) * 4
+            guard ihl >= 20, bytes.count >= inner + ihl else { return nil }
+            return ErrorQuote(kind: type == timeExceededV4 ? .timeExceeded : .unreachable(code: code),
+                              code: code, from: from,
+                              innerDestination: IPAddress(bytes: Array(bytes[(inner + 16)..<(inner + 20)])),
+                              innerProtocol: bytes[inner + 9],
+                              innerPayload: Array(bytes[(inner + ihl)...]))
+        case .v6:
+            guard type == timeExceededV6 || type == unreachableV6, bytes.count >= inner + 40 else { return nil }
+            return ErrorQuote(kind: type == timeExceededV6 ? .timeExceeded : .unreachable(code: code),
+                              code: code, from: from,
+                              innerDestination: IPAddress(bytes: Array(bytes[(inner + 24)..<(inner + 40)])),
+                              innerProtocol: bytes[inner + 6],
+                              innerPayload: Array(bytes[(inner + 40)...]))
+        }
+    }
+
+    /// 是否为“端口不可达”（UDP 探测到达目标的标志）
+    static func isPortUnreachable(code: UInt8, family: IPFamily) -> Bool {
+        family == .v4 ? code == 3 : code == 4
+    }
+
     // MARK: - 字节工具
 
     static func be16(_ b: [UInt8], _ i: Int) -> UInt16 {

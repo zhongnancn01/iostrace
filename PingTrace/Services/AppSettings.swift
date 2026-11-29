@@ -77,6 +77,10 @@ final class AppSettings {
         static let saveHistory = "saveHistory"
         static let recentTargets = "recentTargets"
         static let tokenAccount = "ipinfo.token"
+        static let pingMode = "pingMode"
+        static let tcpPort = "tcpPort"
+        static let traceMethod = "traceMethod"
+        static let udpBasePort = "udpBasePort"
     }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
@@ -89,6 +93,8 @@ final class AppSettings {
     var recentTargets: [String] { didSet { defaults.set(recentTargets, forKey: Key.recentTargets) } }
 
     // Ping
+    var pingMode: PingMode { didSet { defaults.set(pingMode.rawValue, forKey: Key.pingMode) } }
+    var tcpPort: Int { didSet { defaults.set(tcpPort, forKey: Key.tcpPort) } }
     var pingCount: Int { didSet { defaults.set(pingCount, forKey: Key.pingCount) } }
     var pingInterval: Double { didSet { defaults.set(pingInterval, forKey: Key.pingInterval) } }
     var pingTimeout: Double { didSet { defaults.set(pingTimeout, forKey: Key.pingTimeout) } }
@@ -96,6 +102,8 @@ final class AppSettings {
     var pingTTL: Int { didSet { defaults.set(pingTTL, forKey: Key.pingTTL) } }
 
     // Traceroute
+    var traceMethod: TraceMethod { didSet { defaults.set(traceMethod.rawValue, forKey: Key.traceMethod) } }
+    var udpBasePort: Int { didSet { defaults.set(udpBasePort, forKey: Key.udpBasePort) } }
     var traceMaxHops: Int { didSet { defaults.set(traceMaxHops, forKey: Key.traceMaxHops) } }
     var traceProbes: Int { didSet { defaults.set(traceProbes, forKey: Key.traceProbes) } }
     var traceTimeout: Double { didSet { defaults.set(traceTimeout, forKey: Key.traceTimeout) } }
@@ -123,6 +131,10 @@ final class AppSettings {
         saveHistory = value(Key.saveHistory, true)
         recentTargets = value(Key.recentTargets, [String]())
 
+        pingMode = PingMode(rawValue: value(Key.pingMode, "icmp")) ?? .icmp
+        tcpPort = value(Key.tcpPort, 443)
+        traceMethod = TraceMethod(rawValue: value(Key.traceMethod, "icmp")) ?? .icmp
+        udpBasePort = value(Key.udpBasePort, 33434)
         pingCount = value(Key.pingCount, 10)
         pingInterval = value(Key.pingInterval, 1.0)
         pingTimeout = value(Key.pingTimeout, 2.0)
@@ -152,11 +164,12 @@ final class AppSettings {
     }
 
     var pingConfig: PingConfig {
-        PingConfig(count: pingCount, interval: pingInterval, timeout: pingTimeout, payloadSize: payloadSize, ttl: pingTTL)
+        PingConfig(mode: pingMode, port: UInt16(max(1, min(65_535, tcpPort))),
+                   count: pingCount, interval: pingInterval, timeout: pingTimeout, payloadSize: payloadSize, ttl: pingTTL)
     }
 
     var traceConfig: TraceConfig {
-        TraceConfig(maxHops: traceMaxHops, probesPerHop: traceProbes, timeout: traceTimeout,
+        TraceConfig(method: traceMethod, udpBasePort: udpBasePort, maxHops: traceMaxHops, probesPerHop: traceProbes, timeout: traceTimeout,
                     payloadSize: payloadSize, parallelHops: traceParallel)
     }
 
@@ -168,6 +181,7 @@ final class AppSettings {
 
     func resetToDefaults() {
         ipPreference = .auto; haptics = true
+        pingMode = .icmp; tcpPort = 443; traceMethod = .icmp; udpBasePort = 33434
         pingCount = 10; pingInterval = 1; pingTimeout = 2; payloadSize = 56; pingTTL = 64
         traceMaxHops = 30; traceProbes = 3; traceTimeout = 1.5; traceParallel = 5; resolvePTR = true
         dnsMode = .system; dnsServer = "223.5.5.5"; dohURL = "https://cloudflare-dns.com/dns-query"; dnsTimeout = 3

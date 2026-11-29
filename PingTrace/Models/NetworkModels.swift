@@ -8,6 +8,8 @@ struct PingReply: Identifiable, Codable, Hashable, Sendable {
         case timeout
         case ttlExceeded
         case unreachable(UInt8)
+        /// TCP：收到 RST，主机可达但端口关闭
+        case refused
         case error(String)
     }
 
@@ -58,7 +60,24 @@ struct PingStats: Sendable {
     }
 }
 
+/// Ping 方式
+enum PingMode: String, Codable, Sendable, CaseIterable, Identifiable {
+    case icmp, tcp
+    var id: String { rawValue }
+    var title: String { self == .icmp ? "ICMP" : "TCP" }
+}
+
+/// Traceroute 探测协议
+enum TraceMethod: String, Codable, Sendable, CaseIterable, Identifiable {
+    case icmp, udp
+    var id: String { rawValue }
+    var title: String { self == .icmp ? "ICMP" : "UDP" }
+}
+
 struct PingConfig: Sendable {
+    var mode: PingMode = .icmp
+    /// TCP Ping 端口
+    var port: UInt16 = 443
     /// 0 表示持续 Ping
     var count: Int
     var interval: Double
@@ -127,6 +146,8 @@ struct TraceHop: Identifiable, Codable, Hashable, Sendable {
 }
 
 struct TraceConfig: Sendable {
+    var method: TraceMethod = .icmp
+    var udpBasePort: Int = 33434
     var maxHops: Int
     var probesPerHop: Int
     var timeout: Double
@@ -158,6 +179,8 @@ struct PingSnapshot: Codable, Hashable, Sendable {
     var startDate: Date
     var payloadSize: Int
     var ttl: Int
+    var mode: PingMode? = nil
+    var port: Int? = nil
 
     var stats: PingStats { PingStats(replies: replies) }
 }
@@ -173,6 +196,7 @@ struct TraceSnapshot: Codable, Hashable, Sendable {
     var endDate: Date
     var maxHops: Int
     var probesPerHop: Int
+    var method: TraceMethod? = nil
 }
 
 enum SessionKind: String, Codable, Sendable {

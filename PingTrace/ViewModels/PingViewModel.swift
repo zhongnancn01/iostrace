@@ -20,6 +20,8 @@ final class PingViewModel {
     private(set) var startDate: Date?
     private(set) var payloadSize = 56
     private(set) var ttl = 64
+    private(set) var mode: PingMode = .icmp
+    private(set) var port: UInt16 = 443
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var session = UUID()
@@ -31,7 +33,8 @@ final class PingViewModel {
     var snapshot: PingSnapshot? {
         guard let target, let startDate, !replies.isEmpty else { return nil }
         return PingSnapshot(target: queriedHost, address: target, dns: dns, geo: geo, replies: replies,
-                            startDate: startDate, payloadSize: payloadSize, ttl: ttl)
+                            startDate: startDate, payloadSize: payloadSize, ttl: ttl,
+                            mode: mode, port: mode == .tcp ? Int(port) : nil)
     }
 
     func start(settings: AppSettings, network: NetworkMonitor, context: ModelContext) {
@@ -53,12 +56,18 @@ final class PingViewModel {
 
         let resolver = settings.resolver
         let preference = settings.ipPreference
-        let config = settings.pingConfig
+        var config = settings.pingConfig
+        if config.mode == .tcp, let explicit = TargetResolver.explicitPort(input), explicit > 0 {
+            config.port = explicit
+        }
+        mode = config.mode
+        port = config.port
+        let engineConfig = config
         let hasIPv6 = network.hasIPv6
         let geoEnabled = settings.geoEnabled
         let token = settings.ipinfoToken
-        payloadSize = config.payloadSize
-        ttl = config.ttl
+        payloadSize = engineConfig.payloadSize
+        ttl = engineConfig.ttl
 
         task = Task {
             do {
@@ -76,7 +85,7 @@ final class PingViewModel {
                     }
                 }
 
-                for try await reply in PingEngine.run(target: ip, config: config) {
+                for try await reply in PingEngine.run(target: ip, config: engineConfig) {
                     guard session == id else { break }
                     replies.append(reply)
                 }

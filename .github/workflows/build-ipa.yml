@@ -40,6 +40,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             IPHONEOS_DEPLOYMENT_TARGET=${{ steps.sdk.outputs.target }} \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.1 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build | tee build.log | xcpretty || (tail -200 build.log; grep -E "error:" build.log | head -50; exit 1)
 
@@ -48,13 +49,13 @@ jobs:
           APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
           mkdir -p Payload
           cp -R "$APP" Payload/
-          zip -qry PingTrace-unsigned.ipa Payload
-          ls -lh PingTrace-unsigned.ipa
+          zip -qry PingTrace-1.1-build${{ github.run_number }}.ipa Payload
+          ls -lh PingTrace-1.1-build${{ github.run_number }}.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PingTrace-unsigned-ipa
-          path: PingTrace-unsigned.ipa
+          name: PingTrace-1.1-build${{ github.run_number }}.ipa
+          path: PingTrace-1.1-build${{ github.run_number }}.ipa
 
       - uses: actions/upload-artifact@v4
         if: failure()

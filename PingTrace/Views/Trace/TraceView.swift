@@ -28,6 +28,8 @@ struct TraceView: View {
                                     onStart: start,
                                     onStop: model.stop)
 
+                    TraceMethodBar(disabled: model.isRunning)
+
                     if case .failed(let message) = model.phase {
                         ErrorBanner(message: message)
                     }
@@ -54,6 +56,7 @@ struct TraceView: View {
                                             origin: model.origin,
                                             hops: model.hops,
                                             reached: model.hops.last?.isDestination == true,
+                                            method: model.method,
                                             isRunning: model.isRunning,
                                             progress: model.progress,
                                             duration: model.duration,

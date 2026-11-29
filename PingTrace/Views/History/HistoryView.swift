@@ -140,11 +140,13 @@ struct HistoryDetailView: View {
             VStack(spacing: 16) {
                 if let ping = record.pingSnapshot {
                     PingResultSections(target: ping.target, address: ping.address, dns: ping.dns,
-                                       geo: ping.geo, replies: ping.replies)
+                                       geo: ping.geo, replies: ping.replies,
+                                       mode: ping.mode ?? .icmp, port: ping.port)
                 } else if let trace = record.traceSnapshot {
                     TraceResultSections(target: trace.target, address: trace.address, targetGeo: nil,
                                         dns: trace.dns, origin: trace.origin, hops: trace.hops,
                                         reached: trace.reached,
+                                        method: trace.method ?? .icmp,
                                         duration: trace.endDate.timeIntervalSince(trace.startDate),
                                         onSelectHop: { selectedHop = $0 },
                                         onExpandMap: { showMap = true })

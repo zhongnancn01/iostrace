@@ -24,6 +24,13 @@ enum TracerouteEngine {
     static let stallThreshold = 4
 
     static func run(target: IPAddress, config: TraceConfig) -> AsyncThrowingStream<TraceEvent, Error> {
+        switch config.method {
+        case .icmp: return runICMP(target: target, config: config)
+        case .udp: return runUDP(target: target, config: config)
+        }
+    }
+
+    private static func runICMP(target: IPAddress, config: TraceConfig) -> AsyncThrowingStream<TraceEvent, Error> {
         AsyncThrowingStream { continuation in
             let flag = CancellationFlag()
             continuation.onTermination = { _ in flag.cancel() }
@@ -173,7 +180,7 @@ enum TracerouteEngine {
     }
 
     /// 若连续 stallThreshold 跳的 Time Exceeded 都来自同一地址，返回该段的最后一跳
-    private static func detectStall(_ responders: [Int: IPAddress], upTo upper: Int) -> (ttl: Int, ip: IPAddress)? {
+    static func detectStall(_ responders: [Int: IPAddress], upTo upper: Int) -> (ttl: Int, ip: IPAddress)? {
         var streak = 0
         var last: IPAddress?
         for hop in 1...max(1, upper) {

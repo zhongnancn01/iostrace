@@ -27,6 +27,31 @@ enum TargetResolver {
         return s.lowercased()
     }
 
+    /// 输入中显式带的端口，例如 "apple.com:8443"、"[2001:db8::1]:22"、"https://example.com"
+    static func explicitPort(_ input: String) -> UInt16? {
+        let s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.contains("://"), let url = URL(string: s) {
+            if let port = url.port { return UInt16(exactly: port) }
+            switch url.scheme?.lowercased() {
+            case "https": return 443
+            case "http": return 80
+            case "ssh": return 22
+            case "ftp": return 21
+            default: return nil
+            }
+        }
+        if s.hasPrefix("["), let close = s.firstIndex(of: "]") {
+            let rest = s[s.index(after: close)...]
+            return rest.hasPrefix(":") ? UInt16(rest.dropFirst()) : nil
+        }
+        if IPAddress(s) != nil { return nil }
+        let hostPart = s.split(separator: "/", maxSplits: 1).first.map(String.init) ?? s
+        if hostPart.filter({ $0 == ":" }).count == 1, let colon = hostPart.firstIndex(of: ":") {
+            return UInt16(hostPart[hostPart.index(after: colon)...])
+        }
+        return nil
+    }
+
     static func resolve(_ input: String, resolver: DNSResolver, preference: IPPreference,
                         hasIPv6: Bool) async throws -> (IPAddress, DNSInfo?) {
         let host = sanitize(input)

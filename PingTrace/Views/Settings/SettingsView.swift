@@ -31,6 +31,17 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("方式", selection: $s.pingMode) {
+                        ForEach(PingMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    if s.pingMode == .tcp {
+                        LabeledContent("TCP 端口") {
+                            TextField("443", value: $s.tcpPort, format: .number.grouping(.never))
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .font(.body.monospaced())
+                        }
+                    }
                     Picker("次数", selection: $s.pingCount) {
                         Text("持续").tag(0)
                         ForEach([4, 5, 10, 20, 50, 100, 500], id: \.self) { Text("\($0)").tag($0) }
@@ -50,10 +61,18 @@ struct SettingsView: View {
                 } header: {
                     Text("Ping")
                 } footer: {
-                    Text("负载 1232 字节为 IPv6 最小 MTU 下不分片的上限，1452 适用于 IPv4 PPPoE 场景。")
+                    Text("TCP Ping 测量三次握手耗时：端口开放显示延迟，收到 RST 显示“端口关闭”，无响应为超时。负载与 TTL 仅对 ICMP 生效；1232 字节为 IPv6 最小 MTU 下不分片的上限。")
                 }
 
                 Section {
+                    Picker("探测协议", selection: $s.traceMethod) {
+                        ForEach(TraceMethod.allCases) { Text($0.title).tag($0) }
+                    }
+                    if s.traceMethod == .udp {
+                        Stepper(value: $s.udpBasePort, in: 1024...64000, step: 1) {
+                            LabeledContent("UDP 起始端口", value: "\(s.udpBasePort)")
+                        }
+                    }
                     Stepper(value: $s.traceMaxHops, in: 1...64) {
                         LabeledContent("最大跳数", value: "\(s.traceMaxHops)")
                     }
@@ -70,7 +89,7 @@ struct SettingsView: View {
                 } header: {
                     Text("路由追踪")
                 } footer: {
-                    Text("并行跳数越大追踪越快，但部分路由器会对 ICMP 限速，出现较多 * 时可调小。")
+                    Text("UDP 模式与系统 traceroute 默认方式相同，适合 ICMP 被过滤的网络；目标需回应“端口不可达”才会显示到达。并行跳数越大越快，出现较多 * 时可调小。")
                 }
 
                 dnsSection
@@ -95,8 +114,8 @@ struct SettingsView: View {
                 }
 
                 Section("关于") {
-                    LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
-                    LabeledContent("ICMP", value: "SOCK_DGRAM（无需越狱 / Root）")
+                    LabeledContent("版本", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0") (Build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
+                    LabeledContent("探测方式", value: "ICMP · UDP · TCP（无需越狱）")
                     LabeledContent("归属地数据", value: "ipinfo.io")
                     LabeledContent("地图", value: "Apple MapKit")
                 }

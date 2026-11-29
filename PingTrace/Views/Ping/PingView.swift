@@ -19,6 +19,8 @@ struct PingView: View {
                                     onStart: start,
                                     onStop: model.stop)
 
+                    PingModeBar(disabled: model.isRunning)
+
                     if case .failed(let message) = model.phase {
                         ErrorBanner(message: message)
                     }
@@ -26,13 +28,15 @@ struct PingView: View {
                     if model.phase == .idle {
                         EmptyStateView(systemImage: "dot.radiowaves.left.and.right",
                                        title: "ICMP Ping",
-                                       message: "支持 IPv4 / IPv6 双栈、自定义 DNS、持续 Ping 与实时延迟曲线。")
+                                       message: "支持 ICMP 与 TCP（自定义端口）两种方式，IPv4 / IPv6 双栈、自定义 DNS、持续 Ping 与实时延迟曲线。TCP 模式下也可直接输入 host:port。")
                     } else if model.target != nil || model.isRunning {
                         PingResultSections(target: model.queriedHost,
                                            address: model.target,
                                            dns: model.dns,
                                            geo: model.geo,
                                            replies: model.replies,
+                                           mode: model.mode,
+                                           port: Int(model.port),
                                            isRunning: model.isRunning,
                                            onPickAddress: { ip in
                                                model.restart(with: ip, settings: settings, network: network, context: context)

@@ -13,7 +13,11 @@ enum ReportExporter {
 
     static func text(_ s: PingSnapshot) -> String {
         var lines: [String] = []
-        lines.append("PING \(s.target) (\(s.address.string)) \(s.payloadSize) 字节负载, TTL \(s.ttl)")
+        if s.mode == .tcp {
+            lines.append("TCPING \(s.target) (\(s.address.string)) 端口 \(s.port ?? 0)")
+        } else {
+            lines.append("PING \(s.target) (\(s.address.string)) \(s.payloadSize) 字节负载, TTL \(s.ttl)")
+        }
         lines.append("时间: \(dateFormatter.string(from: s.startDate))")
         if let dns = s.dns {
             lines.append("DNS: \(dns.server) [\(dns.mode.shortTitle)] \(Format.ms(dns.durationMs)) ms → \(dns.addresses.map(\.string).joined(separator: ", "))")
@@ -24,6 +28,10 @@ enum ReportExporter {
         lines.append("")
         for r in s.replies {
             switch r.status {
+            case .ok where s.mode == .tcp:
+                lines.append("Connected to \(s.address.string):\(s.port ?? 0) seq=\(r.index) time=\(Format.ms(r.rtt)) ms")
+            case .refused:
+                lines.append("Connection refused (RST) from \(s.address.string):\(s.port ?? 0) seq=\(r.index) time=\(Format.ms(r.rtt)) ms")
             case .ok:
                 lines.append("\(r.bytes) bytes from \(r.from?.string ?? s.address.string): icmp_seq=\(r.index)\(r.ttl.map { " ttl=\($0)" } ?? "") time=\(Format.ms(r.rtt)) ms")
             case .timeout:
@@ -48,7 +56,7 @@ enum ReportExporter {
 
     static func text(_ s: TraceSnapshot) -> String {
         var lines: [String] = []
-        lines.append("traceroute to \(s.target) (\(s.address.string)), 最多 \(s.maxHops) 跳, 每跳 \(s.probesPerHop) 个探测")
+        lines.append("traceroute [\((s.method ?? .icmp).title)] to \(s.target) (\(s.address.string)), 最多 \(s.maxHops) 跳, 每跳 \(s.probesPerHop) 个探测")
         lines.append("时间: \(dateFormatter.string(from: s.startDate))  耗时: \(Format.duration(s.endDate.timeIntervalSince(s.startDate)))")
         if let dns = s.dns {
             lines.append("DNS: \(dns.server) [\(dns.mode.shortTitle)] \(Format.ms(dns.durationMs)) ms")

@@ -3,7 +3,8 @@ import Foundation
 /// ICMP Echo（Ping）引擎：在独立线程上阻塞收发，通过 AsyncThrowingStream 推送结果。
 enum PingEngine {
     static func run(target: IPAddress, config: PingConfig) -> AsyncThrowingStream<PingReply, Error> {
-        AsyncThrowingStream { continuation in
+        if config.mode == .tcp { return TCPPingEngine.run(target: target, config: config) }
+        return AsyncThrowingStream { continuation in
             let flag = CancellationFlag()
             continuation.onTermination = { _ in flag.cancel() }
 

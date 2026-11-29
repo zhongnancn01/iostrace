@@ -8,6 +8,8 @@ struct PingResultSections: View {
     let dns: DNSInfo?
     let geo: IPInfo?
     let replies: [PingReply]
+    var mode: PingMode = .icmp
+    var port: Int?
     var isRunning = false
     var onPickAddress: ((IPAddress) -> Void)?
 
@@ -37,10 +39,15 @@ struct PingResultSections: View {
                     .foregroundStyle(.cyan)
                 }
             }
-            Text(target)
-                .font(.system(.title2, design: .rounded).weight(.bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+            HStack(spacing: 8) {
+                Text(target)
+                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Pill(text: mode == .tcp ? "TCP :\(port ?? 0)" : "ICMP",
+                     color: mode == .tcp ? .orange : .cyan,
+                     systemImage: mode == .tcp ? "arrow.left.arrow.right" : "dot.radiowaves.left.and.right")
+            }
             if let address {
                 AddressSummary(address: address, geo: geo)
             }
@@ -77,7 +84,7 @@ struct PingResultSections: View {
             }
             LazyVStack(spacing: 6) {
                 ForEach(replies.suffix(200).reversed()) { reply in
-                    PingReplyRow(reply: reply, family: address?.family ?? .v4)
+                    PingReplyRow(reply: reply, family: address?.family ?? .v4, port: mode == .tcp ? port : nil)
                     if reply.id != replies.first?.id { Divider().opacity(0.4) }
                 }
             }
@@ -89,6 +96,7 @@ struct PingResultSections: View {
 struct PingReplyRow: View {
     let reply: PingReply
     let family: IPFamily
+    var port: Int? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -110,7 +118,7 @@ struct PingReplyRow: View {
                 }
             }
             Spacer()
-            Text(reply.rtt.map { "\(Format.ms($0)) ms" } ?? "超时")
+            Text(reply.rtt.map { "\(Format.ms($0)) ms" } ?? (reply.status == .timeout ? "超时" : "失败"))
                 .font(.system(.subheadline, design: .rounded).weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(color)
@@ -121,15 +129,18 @@ struct PingReplyRow: View {
     private var color: Color {
         switch reply.status {
         case .ok: return Theme.latency(reply.rtt)
-        case .ttlExceeded: return .orange
+        case .ttlExceeded, .refused: return .orange
         default: return .red
         }
     }
 
     private var primaryText: String {
         switch reply.status {
-        case .ok: return reply.from?.string ?? "—"
-        case .timeout: return "请求超时"
+        case .ok:
+            let ip = reply.from?.string ?? "—"
+            return port.map { "\(ip) :\($0)" } ?? ip
+        case .refused: return "端口关闭（RST）· \(reply.from?.string ?? "?")"
+        case .timeout: return port == nil ? "请求超时" : "连接超时（端口被过滤或主机不可达）"
         case .ttlExceeded: return "TTL 超时 · \(reply.from?.string ?? "?")"
         case .unreachable(let code): return ICMPPacket.unreachableDescription(code: code, family: family)
         case .error(let message): return message
@@ -138,6 +149,7 @@ struct PingReplyRow: View {
 
     private var detail: String? {
         guard reply.status == .ok else { return nil }
+        if port != nil { return "TCP 三次握手完成 · 端口开放" }
         var parts = ["\(reply.bytes) 字节"]
         if let ttl = reply.ttl { parts.append("TTL \(ttl)") }
         return parts.joined(separator: " · ")

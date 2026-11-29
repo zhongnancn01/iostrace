@@ -27,6 +27,7 @@ final class TraceViewModel {
     private(set) var endDate: Date?
     private(set) var maxHops = 30
     private(set) var probesPerHop = 3
+    private(set) var method: TraceMethod = .icmp
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var session = UUID()
@@ -55,7 +56,7 @@ final class TraceViewModel {
         return TraceSnapshot(target: queriedHost, address: target, dns: dns, origin: origin, hops: hops,
                              reached: reachedTTL != nil && hops.last?.isDestination == true,
                              startDate: startDate, endDate: endDate ?? Date(),
-                             maxHops: maxHops, probesPerHop: probesPerHop)
+                             maxHops: maxHops, probesPerHop: probesPerHop, method: method)
     }
 
     func start(settings: AppSettings, network: NetworkMonitor, context: ModelContext) {
@@ -90,6 +91,7 @@ final class TraceViewModel {
         let token = settings.ipinfoToken
         maxHops = config.maxHops
         probesPerHop = config.probesPerHop
+        method = config.method
 
         if geoEnabled && origin == nil {
             Task {
