@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="${1:?usage: fetch_upstream.sh <dest>}"
 # shellcheck disable=SC1091
-source <(sed 's/#.*//' "$here/upstream.env")
+eval "$(sed 's/#.*//' "$here/upstream.env")"
 if [[ ! -d "$dest/.git" ]]; then
   git init -q "$dest"
   git -C "$dest" remote add origin "$USQUE_REPO"

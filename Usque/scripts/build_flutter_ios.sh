@@ -6,7 +6,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 src="$(cd "${1:?upstream dir}" && pwd)"
 build_number="${2:-1}"
 # shellcheck disable=SC1091
-source <(sed 's/#.*//' "$here/upstream.env")
+eval "$(sed 's/#.*//' "$here/upstream.env")"
 app="$src/apps/usque_gui"
 cd "$app"
 if [[ ! -d ios ]]; then

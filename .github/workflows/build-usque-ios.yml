@@ -56,7 +56,7 @@ jobs:
         run: Usque/scripts/fetch_upstream.sh "$RUNNER_TEMP/usque-app"
       - name: Install pinned Flutter
         run: |
-          source <(sed 's/#.*//' Usque/upstream.env)
+          eval "$(sed 's/#.*//' Usque/upstream.env)"
           git clone -q --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Build Runner.app

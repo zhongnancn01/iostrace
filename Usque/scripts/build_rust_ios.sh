@@ -6,7 +6,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 src="$(cd "${1:?upstream dir}" && pwd)"
 out="${2:?out dir}"; mkdir -p "$out"; out="$(cd "$out" && pwd)"
 # shellcheck disable=SC1091
-source <(sed 's/#.*//' "$here/upstream.env")
+eval "$(sed 's/#.*//' "$here/upstream.env")"
 target=aarch64-apple-ios
 cd "$src"
 rustup show active-toolchain
