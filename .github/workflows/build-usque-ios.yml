@@ -1,0 +1,81 @@
+name: Build Usque iOS (unsigned)
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['Usque/**', '.github/workflows/build-usque-ios.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: usque-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust engine for iOS
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned usque-app
+        run: Usque/scripts/fetch_upstream.sh "$RUNNER_TEMP/usque-app"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/usque-app/target
+          key: usque-rust-ios-${{ hashFiles('Usque/upstream.env', 'Usque/patches/**') }}
+          restore-keys: usque-rust-ios-
+      - name: Build Rust staticlib (aarch64-apple-ios)
+        run: |
+          set -o pipefail
+          Usque/scripts/build_rust_ios.sh "$RUNNER_TEMP/usque-app" out 2>&1 | tee rust.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: usque-rust-ios
+          path: out/
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: rust-log
+          path: rust.log
+
+  flutter:
+    name: Flutter UI for iOS
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+      - name: Fetch pinned usque-app
+        run: Usque/scripts/fetch_upstream.sh "$RUNNER_TEMP/usque-app"
+      - name: Install pinned Flutter
+        run: |
+          eval "$(sed 's/#.*//' Usque/upstream.env)"
+          git clone -q --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build Runner.app
+        run: |
+          set -o pipefail
+          flutter --version
+          Usque/scripts/build_flutter_ios.sh "$RUNNER_TEMP/usque-app" "${{ github.run_number }}" 2>&1 | tee flutter.log
+      - name: Package IPA
+        run: |
+          APP="$RUNNER_TEMP/usque-app/apps/usque_gui/build/ios/iphoneos/Runner.app"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry "Usque-ios-0.3.5-build${{ github.run_number }}.ipa" Payload
+          ls -lh *.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Usque-ios-0.3.5-build${{ github.run_number }}.ipa
+          path: Usque-ios-0.3.5-build${{ github.run_number }}.ipa
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: flutter-log
+          path: flutter.log
